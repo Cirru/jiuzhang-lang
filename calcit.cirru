@@ -87,8 +87,8 @@
                       {} $ :style $ {}
                       comp-md-safe "|Based on toolchains from [Cirru Project](https://github.com/Cirru/)."
                 if dev?
-                  %:: Option :some $ comp-typed-reel (>> states :reel) reel ({}) on-control
-                  %:: Option :none
+                  Some $ comp-typed-reel (>> states :reel) reel ({}) on-control
+                  , None
           :examples $ []
           :schema $ quote $ Fn (reel.typed/State app.schema/Op app.schema/Store)
             Fn reel.typed/Control (-> Unit) (:features :state)
@@ -164,20 +164,20 @@
                                   {} (:result |)
                                     :error $ str err
                         if (not= code code0)
-                          %:: Option :some $ a $ {} (:inner-text "|重置") (:style ui/link)
+                          Some $ a $ {} (:inner-text "|重置") (:style ui/link)
                             :on-click $ fn (e d!)
                               d! $ app.schema/Op :states cursor $ .merge state
                                 {} (:code code0) (:result |) (:error |)
-                          %:: Option :none
-                      if (blank? error) (%:: Option :none)
-                        %:: Option :some $ pre $ {}
+                          , None
+                      if (blank? error) None $ Some $ pre
+                        {}
                           :style $ {} (:background-color :transparent) (:color :red)
                           :inner-text error
                       pre $ {}
                         :style $ {} $ :background-color :transparent
                         :inner-text result
           :examples $ []
-          :schema $ quote $ Fn respo.schema/States String String (-> respo.schema/Component) (:features :io :js-ffi :state)
+          :schema $ quote $ Fn respo.schema/States String String (-> respo.schema/Component) (:features :io :js-ffi :state) (:open :decode)
         'effect-codearea $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defeffect effect-codearea () (action el)
             update-codearea! (decode-map-as action 'Tag) (element-host el)
@@ -207,7 +207,7 @@
               (:none) &unit
             , &unit
           :examples $ []
-          :schema $ quote $ Fn Tag js-ffi.browser/DomElementHost (-> Unit) (:features :js-ffi)
+          :schema $ quote $ Fn Tag js-ffi.browser/DomElementHost (-> Unit) (:features :js-ffi) (:open :reflect)
       :ns $ %{} 'NsEntry (:doc |)
         :code $ quote $ ns app.comp.container
           :require
@@ -408,6 +408,7 @@
             Fn String $ -> Unit
             -> $ Tuple Dynamic EvalScope
             :features :js-ffi
+            :open :reflect
         'call-define $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn call-define (var-name value-name scope stdout)
             cond
@@ -630,6 +631,7 @@
             Fn String $ -> Unit
             -> $ Tuple Dynamic EvalScope
             :features :js-ffi
+            :open :reflect
         'call-fn $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn call-fn (body parent-scope stdout)
             let
@@ -721,12 +723,17 @@
               let[] (params new-scope) (extract-params body scope stdout)
                 let
                     method $ slice head 4
-                    f $ match method ("|九章->js" to-js-data) ("|js->九章" to-cirru-edn) (_ nil)
-                  if (fn? f)
-                    let
-                        value $ f & params
-                      [] value new-scope
-                    raise $ str "|不知其术: " head "| " $ to-lispy-string f
+                    f $ match method
+                      "|九章->js" $ Some to-js-data
+                      "|js->九章" $ Some to-cirru-edn
+                      _ None
+                  match f
+                    (:some f)
+                      let
+                          value $ f & params
+                        [] value new-scope
+                    (:none)
+                      raise $ str "|不知其术: " head "| " $ to-lispy-string nil
           :examples $ []
           :schema $ quote $ Fn String (List CirruNode) EvalScope
             Fn String $ -> Unit
@@ -825,6 +832,7 @@
             Fn String $ -> Unit
             -> $ Tuple Dynamic EvalScope
             :features :js-ffi
+            :open :reflect
         'call-method $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn call-method (raw-head body scope stdout)
             let
@@ -914,6 +922,7 @@
             Fn String $ -> Unit
             -> $ Tuple Dynamic EvalScope
             :features :js-ffi
+            :open :reflect
         'call-native-hashmap $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn call-native-hashmap (body scope stdout)
             if
@@ -1080,14 +1089,14 @@
               (symbol? x) (to-string x)
               true $ to-lispy-string x
           :examples $ []
-          :schema $ quote $ Fn Value (-> String) (:generics Value) (:features :js-ffi)
+          :schema $ quote $ Fn Value (-> String) (:generics Value) (:features :js-ffi) (:open :reflect)
         'legacy-truthy? $ %{} 'CodeEntry
           :doc "|Legacy conditions treat nil, Unit and false as false; all other values remain true."
           :code $ quote $ defn legacy-truthy? (value)
             if (bool? value) value $ not $ or (nil? value)
               = (type-of value) :unit
           :examples $ []
-          :schema $ quote $ Fn T (-> Bool) (:generics T)
+          :schema $ quote $ Fn T (-> Bool) (:generics T) (:open :reflect)
           :tests $ [] $ %{} 'TestEntry (:name |legacy-values)
             :code $ quote $ do
               assert= false $ legacy-truthy? nil
@@ -1111,7 +1120,7 @@
                     , .unwrap
                 recur o' $ rest xs
           :examples $ []
-          :schema $ quote $ Fn Dynamic (List String) (-> Dynamic) (:features :js-ffi)
+          :schema $ quote $ Fn Dynamic (List String) (-> Dynamic) (:features :js-ffi) (:open :reflect)
         'require-operand $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn require-operand (operand)
             hint-fn $ Fn (Option CirruNode) (-> CirruNode)
