@@ -102,12 +102,13 @@
         'comp-runner $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defcomp comp-runner (states title code0)
             let
+                state-branch $ decode-map-as states $ Map Dynamic Dynamic
                 cursor $ decode-map-as
-                    &map:get states :cursor
+                    &map:get state-branch :cursor
                     , .unwrap-or $ []
                   List respo.schema/CoordKey
                 raw-state $ decode-map-as
-                    &map:get states :data
+                    &map:get state-branch :data
                     , .unwrap-or $ {} (:code code0) (:result "|按 \"点击按钮运行\"") (:error |)
                   Map Tag Dynamic
                 code $ decode-map-as
@@ -177,7 +178,7 @@
                         :style $ {} $ :background-color :transparent
                         :inner-text result
           :examples $ []
-          :schema $ quote $ Fn respo.schema/States String String (-> respo.schema/Component) (:features :io :js-ffi :state) (:open :decode)
+          :schema $ quote $ Fn Branch String String (-> respo.schema/Component) (:generics Branch) (:features :io :js-ffi :state) (:open :decode)
         'effect-codearea $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defeffect effect-codearea () (action el)
             update-codearea! (decode-map-as action 'Tag) (element-host el)
