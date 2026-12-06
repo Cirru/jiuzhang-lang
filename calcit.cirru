@@ -725,8 +725,8 @@
                 let
                     method $ slice head 4
                     f $ match method
-                      "|九章->js" $ Some to-js-data
-                      "|js->九章" $ Some to-cirru-edn
+                      "|九章->js" $ Some calcit.js/to-js-data
+                      "|js->九章" $ Some calcit.js/to-cirru-edn
                       _ None
                   match f
                     (:some f)
@@ -845,11 +845,11 @@
                     obj $
                       get ret 0
                       , .unwrap
-                    method $ aget obj $ slice head 1
+                    method $ calcit.js/aget obj $ slice head 1
                     args $ slice ret 1
                   ; js/console.log obj $ .-call method
                   []
-                    .?!apply method obj $ to-js-data args
+                    .?!apply method obj $ calcit.js/to-js-data args
                     , scope
           :examples $ []
           :schema $ quote $ Fn String (List CirruNode) EvalScope
@@ -913,7 +913,7 @@
                     f $ read-native-fn js/globalThis $ split method |.
                   if (fn? f)
                     let
-                        args $ new js/Array
+                        args $ calcit.js/new js/Array
                       &doseq (x params)
                         .!push (js-cast args 'ArrayHost) x
                       [] (.!apply f nil args) new-scope
@@ -955,7 +955,7 @@
         'call-new $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn call-new (x scope stdout)
             let[] (v new-scope) (call-expression x scope stdout)
-              [] (new v) new-scope
+              [] (calcit.js/new v) new-scope
           :examples $ []
           :schema $ quote $ Fn CirruNode EvalScope
             Fn String $ -> Unit
@@ -1014,7 +1014,7 @@
             -> $ Tuple (List Dynamic) EvalScope
         'create-regexp $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn create-regexp (pattern)
-            js-cast (new js/RegExp pattern) 'app.program/RegexHost
+            js-cast (calcit.js/new js/RegExp pattern) 'app.program/RegexHost
           :examples $ []
           :schema $ quote $ Fn String (-> RegexHost) (:features :js-ffi)
         'extract-params $ %{} 'CodeEntry (:doc |)
@@ -1116,7 +1116,7 @@
             if (empty? xs) o $ if (nil? o)
               raise $ str "|Failed to load native function:" o xs
               let
-                  o' $ aget o $
+                  o' $ calcit.js/aget o $
                     first xs
                     , .unwrap
                 recur o' $ rest xs
