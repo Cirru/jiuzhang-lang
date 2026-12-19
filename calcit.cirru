@@ -66,32 +66,26 @@
                       <> "|(This is toy project.)"
                 div
                   {} $ :style $ {} (:margin :auto) (:max-width 960) (:padding "|40px 0")
-                  comp-runner (>> states :variables) "|名也" $ inline |tests/variables.cirru
-                  comp-runner (>> states :data) "|列置者" $ inline |tests/data.cirru
-                  comp-runner (>> states :fn) "|术曰" $ inline |tests/fn.cirru
-                  comp-runner (>> states :if) "|若语句" $ inline |tests/if.cirru
-                  comp-runner (>> states :math) "|算术" $ inline |tests/math.cirru
-                  comp-runner (>> states :fibo) "|菲氏数" $ inline |tests/fibo.cirru
-                  comp-runner (>> states :list) "|取数于列" $ inline |tests/list.cirru
-                  comp-runner (>> states :native-api) "|用平台之函数" $ inline |tests/native-api.cirru
+                  comp-runner (>> states :variables) "|名也" $ include-text |tests/variables.cirru
+                  comp-runner (>> states :data) "|列置者" $ include-text |tests/data.cirru
+                  comp-runner (>> states :fn) "|术者" $ include-text |tests/fn.cirru
+                  comp-runner (>> states :if) "|若非者" $ include-text |tests/if.cirru
+                  comp-runner (>> states :math) "|算术也" $ include-text |tests/math.cirru
+                  comp-runner (>> states :fibo) "|斐波那契数列" $ include-text |tests/fibo.cirru
+                  comp-runner (>> states :list) "|循环也" $ include-text |tests/list.cirru
+                  comp-runner (>> states :native-api) "|用平台之函数" $ include-text |tests/native-api.cirru
                 div
-                  {} $ :style $ {} (:padding 80)
-                    :background-color $ hsl 200 80 70
-                    :color :white
+                  {} $ :style $ {} (:padding 40)
+                    :background-color $ hsl 200 20 90
                   div
                     {} $ :style $ {} (:margin :auto) (:max-width 960)
-                    div
-                      {} $ :style $ {}
-                      comp-md-safe "|Find source code and get CLI usages on [GitHub](https://github.com/Cirru/jiuzhang-lang)."
-                    div
-                      {} $ :style $ {}
-                      comp-md-safe "|Based on toolchains from [Cirru Project](https://github.com/Cirru/)."
+                    comp-md-safe "|九章是个基于 Cirru 语法实验项目. 访问 [GitHub](https://github.com/Cirru/jiuzhang-lang) 或者 [介绍文档](https://github.com/Cirru/jiuzhang-lang/blob/master/book/jiuzhang.md) 了解更多."
                 if dev?
                   Some $ comp-typed-reel (>> states :reel) reel ({}) on-control
                   , None
           :examples $ []
           :schema $ quote $ Fn (reel.typed/State app.schema/Op app.schema/Store)
-            Fn reel.typed/Control (-> Unit) (:features :state)
+            Fn reel.typed/Control (-> Unit) (:features :io :js-ffi :state)
             -> respo.schema/Component
             :features :io :js-ffi :state
         'comp-md-safe $ %{} 'CodeEntry (:doc |)
@@ -103,26 +97,25 @@
           :code $ quote $ defcomp comp-runner (states title code0)
             let
                 state-branch $ decode-map-as states $ Map Dynamic Dynamic
-                cursor $ decode-map-as
-                    &map:get state-branch :cursor
-                    , .unwrap-or $ []
-                  List respo.schema/CoordKey
-                raw-state $ decode-map-as
-                    &map:get state-branch :data
-                    , .unwrap-or $ {} (:code code0) (:result "|按 \"点击按钮运行\"") (:error |)
-                  Map Tag Dynamic
-                code $ decode-map-as
-                    &map:get raw-state :code
-                    , .unwrap-or code0
-                  , 'String
-                raw-error $
-                  &map:get raw-state :error
-                  , .unwrap-or |
-                raw-result $
-                  &map:get raw-state :result
-                  , .unwrap-or |
-                error $ if (nil? raw-error) | $ decode-map-as raw-error 'String
-                result $ if (nil? raw-result) | $ decode-map-as raw-result 'String
+                cursor $ match (&map:get state-branch :cursor)
+                  (:some v)
+                    decode-map-as v $ List respo.schema/CoordKey
+                  (:none) ([])
+                raw-state $ match (&map:get state-branch :data)
+                  (:some v)
+                    decode-map-as v $ Map Tag Dynamic
+                  (:none) ({})
+                code $ match (&map:get raw-state :code)
+                  (:some v) (decode-map-as v 'String)
+                  (:none) code0
+                error $ match (&map:get raw-state :error)
+                  (:some v)
+                    if (nil? v) | $ decode-map-as v 'String
+                  (:none) |
+                result $ match (&map:get raw-state :result)
+                  (:some v)
+                    if (nil? v) | $ decode-map-as v 'String
+                  (:none) "|按 \"点击按钮运行\""
                 state $ {} (:code code) (:result result) (:error error)
               [] (effect-codearea)
                 div
@@ -138,17 +131,7 @@
                         :border $ str "|1px solid " $ hsl 0 0 93
                         :background-color :white
                       :on-input $ fn (e d!)
-                        hint-fn $ Fn respo.schema/RespoEvent
-                          Fn app.schema/Op $ -> Unit
-                          -> Unit
-                          :features :js-ffi
-                        d! $ app.schema/Op :states cursor $ assoc state :code
-                          let
-                              value $ :value e
-                            if
-                              or (nil? value)
-                                = :unit $ type-of value
-                              , | $ decode-map-as value String
+                        d! $ app.schema/Op :states cursor $ assoc state :code (event-value e)
                     respo.comp.space/space-x 16
                     div
                       {} $ :style ui/expand
@@ -156,14 +139,15 @@
                         {} $ :style $ {} (:padding 0)
                         a $ {} (:inner-text "|运行") (:style ui/link)
                           :on-click $ fn (e d!)
-                            try
-                              let[] (ret out) (run-program code) (println |Result: ret)
+                            match
+                              try-js $ run-program code
+                              (:ok res)
+                                let[] (ret out) res (println |Result: ret)
+                                  d! $ app.schema/Op :states cursor $ .merge state
+                                    {} (:result out) (:error |)
+                              (:err err)
                                 d! $ app.schema/Op :states cursor $ .merge state
-                                  {} (:result out) (:error |)
-                              fn (err)
-                                d! $ app.schema/Op :states cursor $ .merge state
-                                  {} (:result |)
-                                    :error $ str err
+                                  {} (:result |) (:error err)
                         if (not= code code0)
                           Some $ a $ {} (:inner-text "|重置") (:style ui/link)
                             :on-click $ fn (e d!)
@@ -184,13 +168,6 @@
             update-codearea! (decode-map-as action 'Tag) (element-host el)
           :examples $ []
           :schema $ quote $ Fn (-> respo.schema/Effect)
-        'inline $ %{} 'CodeEntry (:doc |)
-          :code $ quote $ defmacro inline (path)
-            read-file $ str path
-          :examples $ []
-          :schema $ quote $ Macro (Expr String)
-            -> $ Expr String
-            :capabilities :fs-read
         'jiuzhang-quote $ %{} 'CodeEntry (:doc |)
           :code $ quote $ def jiuzhang-quote "|昔在包犧氏始畫八卦，以通神明之德，以類萬物之情，作九九之術以合六爻之變。暨於黃帝神而化之，引而伸之，於是建曆紀，協律呂，用稽道原，然後兩儀四象精微之氣可得而效焉。記稱隸首作數，其詳未之聞也。按周公制禮而有九數，九數之流，則九章是矣。"
           :examples $ []
@@ -201,20 +178,22 @@
               (:some area)
                 cond
                     = action :mount
-                    if (fn? codearea) (codearea area) (raise "|Invalid codearea host export")
+                    (js-cast codearea (Fn js-ffi.browser/DomElementHost (-> Unit)))
+                      , area
                   (= action :unmount)
-                    if (fn? teardownCodearea) (teardownCodearea area) (raise "|Invalid codearea host export")
+                      js-cast teardownCodearea $ Fn js-ffi.browser/DomElementHost $ -> Unit
+                      , area
                   true &unit
               (:none) &unit
             , &unit
           :examples $ []
-          :schema $ quote $ Fn Tag js-ffi.browser/DomElementHost (-> Unit) (:features :js-ffi) (:open :reflect)
+          :schema $ quote $ Fn Tag js-ffi.browser/DomElementHost (-> Unit) (:features :js-ffi)
       :ns $ %{} 'NsEntry (:doc |)
         :code $ quote $ ns app.comp.container
           :require
             respo.util.format :refer $ hsl
             respo-ui.core :as ui
-            respo.core :refer $ defcomp defeffect >> <> div button textarea span input pre a
+            respo.core :refer $ defcomp defeffect >> <> div button textarea span input pre a event-value
             respo.comp.space :refer $ =<
             reel.comp.reel :refer $ comp-typed-reel
             respo-md.comp.md :refer $ comp-md
@@ -283,6 +262,7 @@
           :code $ quote $ defn dispatch! (op)
             when config/dev? $ println |Dispatch: op
             reset! *reel $ typed/record-op updater @*reel op (host/random-uuid) (host/now-ms)
+            render-app!
             , &unit
           :examples $ []
           :schema $ quote $ Fn schema/Op (-> Unit) (:features :io :js-ffi :state)
@@ -290,11 +270,10 @@
           :code $ quote $ defn main! ()
             println "|Running mode:" $ if config/dev? |dev |release
             render-app!
-            add-watch! *reel :changes $ fn (reel prev) (render-app!)
             listen-devtools! |k on-control!
             println "|App started."
           :examples $ []
-          :schema $ quote $ Fn (-> Unit) (:features :io :state)
+          :schema $ quote $ Fn (-> Unit) (:features :io :js-ffi :state)
         'mount-target $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn mount-target ()
             .query-selector (js-cast js/document 'respo.dom/DomDocument) |.app
@@ -305,18 +284,21 @@
         'on-control! $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn on-control! (control)
             reset! *reel $ typed/apply-control updater @*reel control
+            render-app!
             , &unit
           :examples $ []
-          :schema $ quote $ Fn typed/Control (-> Unit) (:features :state)
+          :schema $ quote $ Fn typed/Control (-> Unit) (:features :io :js-ffi :state)
         'reload! $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn reload! ()
-            if
-              not $ js-nullish? build-errors
-              hud! |error build-errors
-              do (hud! |inactive nil) (remove-watch! *reel :changes) (clear-cache!)
-                add-watch! *reel :changes $ fn (reel p) (render-app!)
-                reset! *reel $ typed/refresh updater @*reel schema/store
-                println "|Code updated."
+            let
+                show-hud! $ js-cast hud! $ Fn String (JsNullish JsObject) (-> Unit)
+              if
+                not $ js-nullish? build-errors
+                show-hud! |error build-errors
+                do (show-hud! |inactive js/undefined) (clear-cache!)
+                  reset! *reel $ typed/refresh updater @*reel schema/store
+                  render-app!
+                  println "|Code updated."
             , &unit
           :examples $ []
           :schema $ quote $ Fn (-> Unit) (:features :io :js-ffi :state)
@@ -326,7 +308,7 @@
               fn () $ comp-container @*reel on-control!
               , dispatch!
           :examples $ []
-          :schema $ quote $ Fn (-> Unit) (:features :io :state)
+          :schema $ quote $ Fn (-> Unit) (:features :io :js-ffi :state)
       :ns $ %{} 'NsEntry (:doc |)
         :code $ quote $ ns app.main
           :require
@@ -346,16 +328,10 @@
           :code $ quote $ defref *stdout-logs |
           :examples $ []
           :schema $ quote $ Ref String
-        'ArrayHost $ %{} 'CodeEntry (:doc |)
-          :code $ quote $ deftrait ArrayHost
-            .push $ Fn ArrayHost Dynamic $ -> Number
-          :examples $ []
-          :ffi $ {} (:backend :js) (:kind :external-object)
-          :schema $ quote Trait
         'EvalScope $ %{} 'CodeEntry
           :doc "|Bindings can hold interpreted values and host objects."
           :code $ quote $ defstruct EvalScope
-            :bindings $ Map String Dynamic
+            :bindings $ Map String Value
           :examples $ []
           :schema $ quote StructDef
         'NzhHost $ %{} 'CodeEntry (:doc |)
@@ -372,117 +348,128 @@
           :examples $ []
           :ffi $ {} (:backend :js) (:kind :external-object)
           :schema $ quote Trait
+        'Value $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defenum Value (:empty) (:bool Bool) (:num Number) (:str String) (:tag Tag) (:sym Symbol)
+            :list $ List Value
+            :map $ Map Value Value
+            :closure (Option String) (List String) (List CirruNode) EvalScope
+            :host $ JsNullish JsObject
+          :examples $ []
+          :schema $ quote EnumDef
+        'apply-closure $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defn apply-closure (closure ys stdout)
+            match closure
+              (:closure f-name f-params f-body parent-scope)
+                do
+                  when-not
+                    = (.len ys) (.len f-params)
+                    raise $ str "|长度未相符" (to-lispy-string ys) (to-lispy-string f-params)
+                  let
+                      scope $ loop
+                          s parent-scope
+                          params f-params
+                          idx 0
+                        if (empty? params) s $ recur
+                          bind-value s
+                            (first params) .unwrap
+                            (get ys idx) .unwrap
+                          rest params
+                          inc idx
+                      scope-inner $ match f-name
+                        (:some name) (bind-value scope name closure)
+                        (:none) scope
+                    eval-body (Value :empty) scope-inner f-body stdout
+              _ $ raise "|Expected an interpreter function"
+          :examples $ []
+          :schema $ quote $ Fn Value (List Value)
+            Fn String $ -> Unit
+            -> $ Tuple Value EvalScope
+            :features :js-ffi
         'bind-value $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn bind-value (scope name value)
             struct-with scope $ :bindings $ assoc (:bindings scope) name value
           :examples $ []
-          :schema $ quote $ Fn EvalScope String Value (-> EvalScope) (:generics Value)
+          :schema $ quote $ Fn EvalScope String Value (-> EvalScope)
         'call-add $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn call-add (xs scope stdout)
             let[] (raw-params new-scope) (extract-params xs scope stdout)
               let
-                  params $ decode-map-as raw-params $ List Number
+                  operands $ map raw-params expect-num
                 []
-                  let
-                      operands params
-                    if (empty? operands) 0 $ .foldl (rest operands)
-                      (first operands) .unwrap
-                      , &+
+                  Value :num $ if (empty? operands) 0 $ .foldl (rest operands)
+                    (first operands) .unwrap
+                    , &+
                   , new-scope
           :examples $ []
           :schema $ quote $ Fn (List CirruNode) EvalScope
             Fn String $ -> Unit
-            -> $ Tuple Number EvalScope
+            -> $ Tuple Value EvalScope
+            :features :js-ffi
         'call-call $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn call-call (head body scope stdout)
             let[] (params new-scope) (extract-params body scope stdout)
               match
                 get (:bindings scope) head
-                (:some f)
-                  if (fn? f)
-                    decode-map-as (f & params) (Tuple Dynamic EvalScope)
-                    raise $ str "|未有法也, 得" (to-lispy-string head) "|乃" f
+                (:some v)
+                  match v
+                    (:closure _name _params _body _scope) (apply-closure v params stdout)
+                    _ $ raise $ str "|未有法也, 得" (to-lispy-string head) "|乃" (format-value v)
                 (:none)
-                  raise $ str "|未有法也, 得" (to-lispy-string head) "|乃" nil
+                  raise $ str "|未有法也, 得" (to-lispy-string head) "|乃空"
           :examples $ []
           :schema $ quote $ Fn String (List CirruNode) EvalScope
             Fn String $ -> Unit
-            -> $ Tuple Dynamic EvalScope
+            -> $ Tuple Value EvalScope
             :features :js-ffi
-            :open :reflect
         'call-define $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn call-define (var-name value-name scope stdout)
-            cond
-                .none? var-name
-                raise "|未知名也"
-              (.none? value-name) (raise "|未知实也")
-              true $ let[] (v new-scope)
-                call-expression (.unwrap value-name) scope stdout
-                [] v $ bind-value scope
-                  decode-map-as (.unwrap var-name) String
-                  , v
+            match var-name
+              (:none) (raise "|未知名也")
+              (:some name-node)
+                match value-name
+                  (:none) (raise "|未知实也")
+                  (:some val-node)
+                    match name-node
+                      (String name-str)
+                        let[] (v new-scope) (call-expression val-node scope stdout)
+                          [] v $ bind-value scope name-str v
+                      (List _) (raise "|名须为文")
           :examples $ []
           :schema $ quote $ Fn (Option CirruNode) (Option CirruNode) EvalScope
             Fn String $ -> Unit
-            -> $ Tuple Dynamic EvalScope
+            -> $ Tuple Value EvalScope
+            :features :js-ffi
         'call-defn $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn call-defn (body parent-scope stdout)
             let
-                f-name $ decode-map-as
-                    get body 0
-                    , .unwrap
-                  , 'String
-                f-params $ decode-map-as
-                    get body 1
-                    , .unwrap
-                  List String
+                f-name $ match
+                  .unwrap $ get body 0
+                  (String s) s
+                  (List _) (raise "|术名须为文")
+                f-params $ match
+                  .unwrap $ get body 1
+                  (List nodes)
+                    map nodes $ fn (node)
+                      match node
+                        (String s) s
+                        (List _) (raise "|参名须为文")
+                  (String _) (raise "|参列须为列")
                 f-body $ slice body 2
               when (empty? f-body)
                 raise $ str "|未有函数体"
               let
-                  f $ fn (& ys)
-                    hint-fn $ Fn & Dynamic $ -> (Tuple Dynamic EvalScope)
-                    when-not
-                      = (.len ys) (.len f-params)
-                      raise $ str "|长度未相符" (to-lispy-string ys) (to-lispy-string f-params)
-                    let
-                        scope $ loop
-                            s parent-scope
-                            params f-params
-                            idx 0
-                          if (empty? params) s $ recur
-                            bind-value s
-                              (first params) .unwrap
-                              (get ys idx) .unwrap
-                            rest params
-                            inc idx
-                        scope-inner $ bind-value scope f-name f
-                      loop
-                          ret nil
-                          s scope-inner
-                          xs f-body
-                        hint-fn $ Fn Dynamic EvalScope (List CirruNode)
-                          -> $ Tuple Dynamic EvalScope
-                        if (empty? xs) ([] ret s)
-                          let[] (v s2)
-                            call-expression
-                                first xs
-                                , .unwrap
-                              , s stdout
-                            recur v s2 $ rest xs
-                [] f $ bind-value parent-scope f-name f
+                  f-val $ Value :closure (Some f-name) f-params f-body parent-scope
+                [] f-val $ bind-value parent-scope f-name f-val
           :examples $ []
           :schema $ quote $ Fn (List CirruNode) EvalScope
             Fn String $ -> Unit
-            -> $ Tuple
-              Fn (& Dynamic)
-                -> $ Tuple Dynamic EvalScope
-              , EvalScope
+            -> $ Tuple Value EvalScope
+            :features :js-ffi
         'call-divide $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn call-divide (body scope stdout)
             cond
                 empty? body
-                [] 1 scope
+                [] (Value :num 1) scope
               (= 1 (.len body))
                 let[] (v new-scope)
                   call-expression
@@ -490,55 +477,44 @@
                       , .unwrap
                     , scope stdout
                   []
-                    / 1 $ decode-map-as v 'Number
+                    Value :num $ / 1 $ expect-num v
                     , new-scope
               true $ let[] (raw-params new-scope) (extract-params body scope stdout)
                 let
-                    params $ decode-map-as raw-params $ List Number
-                  let
-                      x0 $
-                        first params
-                        , .unwrap
-                      delta $ let
-                          operands $ rest params
-                        if (empty? operands) 0 $ .foldl (rest operands)
-                          (first operands) .unwrap
-                          , &+
-                    [] (&/ x0 delta) new-scope
+                    params $ map raw-params expect-num
+                    x0 $ .unwrap $ first params
+                    operands $ rest params
+                    delta $ if (empty? operands) 0 $ .foldl (rest operands)
+                      (first operands) .unwrap
+                      , &+
+                  []
+                    Value :num $ &/ x0 delta
+                    , new-scope
           :examples $ []
           :schema $ quote $ Fn (List CirruNode) EvalScope
             Fn String $ -> Unit
-            -> $ Tuple Number EvalScope
+            -> $ Tuple Value EvalScope
+            :features :js-ffi
         'call-do $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn call-do (body scope stdout)
-            loop
-                ret nil
-                s scope
-                xs body
-              hint-fn $ Fn Dynamic EvalScope (List CirruNode)
-                -> $ Tuple Dynamic EvalScope
-              if (empty? xs) ([] ret s)
-                let[] (v s2)
-                  call-expression
-                      first xs
-                      , .unwrap
-                    , s stdout
-                  recur v s2 $ rest xs
+            eval-body (Value :empty) scope body stdout
           :examples $ []
           :schema $ quote $ Fn (List CirruNode) EvalScope
             Fn String $ -> Unit
-            -> $ Tuple Dynamic EvalScope
+            -> $ Tuple Value EvalScope
+            :features :js-ffi
         'call-equal $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn call-equal (xs scope stdout)
             assert "|\"直\"需二参数" $ = 2 $ .len xs
             let[] (params new-scope) (extract-params xs scope stdout)
               []
-                = (get params 0) (get params 1)
+                Value :bool $ = (get params 0) (get params 1)
                 , scope
           :examples $ []
           :schema $ quote $ Fn (List CirruNode) EvalScope
             Fn String $ -> Unit
-            -> $ Tuple Bool EvalScope
+            -> $ Tuple Value EvalScope
+            :features :js-ffi
         'call-expression $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn call-expression (expr scope stdout)
             match expr
@@ -583,9 +559,9 @@
                         "|各" $ call-map body scope stdout
                         "|其" $ call-filter body scope stdout
                         "|引" $ call-require body scope stdout
-                        "|按" $ [] nil scope
-                        "|案" $ [] nil scope
-                        "|又按" $ [] nil scope
+                        "|按" $ [] (Value :empty) scope
+                        "|案" $ [] (Value :empty) scope
+                        "|又按" $ [] (Value :empty) scope
                         _ $ cond
                             starts-with? head |.
                             call-method head body scope stdout
@@ -599,87 +575,59 @@
           :examples $ []
           :schema $ quote $ Fn CirruNode EvalScope
             Fn String $ -> Unit
-            -> $ Tuple Dynamic EvalScope
+            -> $ Tuple Value EvalScope
             :features :js-ffi
         'call-filter $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn call-filter (xs scope stdout)
             assert "|\"其\"需二参数" $ = 2 $ .len xs
             let[] (params new-scope) (extract-params xs scope stdout)
               let
-                  items $
-                    nth params 0
-                    , .unwrap
-                  f $
-                    nth params 1
-                    , .unwrap
-                if (fn? f)
-                  let
-                      callback $ fn (x)
-                        hint-fn $ Fn Dynamic (-> Bool) (:features :js-ffi)
-                        legacy-truthy? $ .unwrap $ first
-                          decode-map-as (f x) (List Dynamic)
+                  items $ .unwrap $ nth params 0
+                  f-val $ .unwrap $ nth params 1
+                match f-val
+                  (:closure _name _params _body _scope)
                     []
-                      cond
-                          list? items
-                          filter items callback
-                        (set? items) (filter items callback)
-                        (map? items) (filter items callback)
-                        true $ raise "|Expected a list, set or map"
+                      match items
+                        (:list list-items)
+                          Value :list $ filter list-items $ fn (x)
+                            let[] (v _)
+                              apply-closure f-val ([] x) stdout
+                              legacy-truthy? v
+                        (:map map-items)
+                          Value :map $ foldl (&map:to-list map-items) ({})
+                            fn (acc pair)
+                              let[] (k v) pair $ let[] (res _)
+                                apply-closure f-val
+                                  [] $ Value :list $ [] k v
+                                  , stdout
+                                if (legacy-truthy? res) (assoc acc k v) acc
+                        _ $ raise "|Expected a list or map"
                       , new-scope
-                  raise "|Expected an interpreter function"
+                  _ $ raise "|Expected an interpreter function"
           :examples $ []
           :schema $ quote $ Fn (List CirruNode) EvalScope
             Fn String $ -> Unit
-            -> $ Tuple Dynamic EvalScope
+            -> $ Tuple Value EvalScope
             :features :js-ffi
-            :open :reflect
         'call-fn $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn call-fn (body parent-scope stdout)
             let
-                f-params $ decode-map-as
-                    get body 0
-                    , .unwrap
-                  List String
+                f-params $ match
+                  .unwrap $ get body 0
+                  (List nodes)
+                    map nodes $ fn (node)
+                      match node
+                        (String s) s
+                        (List _) (raise "|参名须为文")
+                  (String _) (raise "|参列须为列")
                 f-body $ slice body 1
               when (empty? f-body) (raise "|未有函数体")
-              []
-                fn (& ys)
-                  hint-fn $ Fn & Dynamic $ -> (Tuple Dynamic EvalScope)
-                  when-not
-                    = (.len ys) (.len f-params)
-                    raise $ str "|长度未相符" (to-lispy-string ys) (to-lispy-string f-params)
-                  let
-                      scope $ loop
-                          s parent-scope
-                          params f-params
-                          idx 0
-                        if (empty? params) s $ recur
-                          bind-value s
-                            (first params) .unwrap
-                            (get ys idx) .unwrap
-                          rest params
-                          inc idx
-                    loop
-                        ret nil
-                        s scope
-                        xs f-body
-                      hint-fn $ Fn Dynamic EvalScope (List CirruNode)
-                        -> $ Tuple Dynamic EvalScope
-                      if (empty? xs) ([] ret s)
-                        let[] (v s2)
-                          call-expression
-                              first xs
-                              , .unwrap
-                            , s stdout
-                          recur v s2 $ rest xs
-                , parent-scope
+              [] (Value :closure None f-params f-body parent-scope) parent-scope
           :examples $ []
           :schema $ quote $ Fn (List CirruNode) EvalScope
             Fn String $ -> Unit
-            -> $ Tuple
-              Fn (& Dynamic)
-                -> $ Tuple Dynamic EvalScope
-              , EvalScope
+            -> $ Tuple Value EvalScope
+            :features :js-ffi
         'call-get $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn call-get (xs scope stdout)
             assert "|\"取\"需二参数" $ = 2 $ .len xs
@@ -691,54 +639,68 @@
                   key $
                     nth params 1
                     , .unwrap
-                match (get target key)
-                  (:some value) ([] value new-scope)
-                  (:none) ([] nil new-scope)
+                match target
+                  (:list items)
+                    match key
+                      (:num idx)
+                        match (get items idx)
+                          (:some value) ([] value new-scope)
+                          (:none)
+                            [] (Value :empty) new-scope
+                      _ $ raise "|取列须以数"
+                  (:map entries)
+                    match (get entries key)
+                      (:some value) ([] value new-scope)
+                      (:none)
+                        [] (Value :empty) new-scope
+                  _ $ [] (Value :empty) new-scope
           :examples $ []
           :schema $ quote $ Fn (List CirruNode) EvalScope
             Fn String $ -> Unit
-            -> $ Tuple Dynamic EvalScope
+            -> $ Tuple Value EvalScope
+            :features :js-ffi
         'call-hashmap $ %{} 'CodeEntry (:doc |)
-          :code $ quote $ defn call-hashmap (raw-xs scope stdout)
-            let
-                xs $ decode-map-as raw-xs $ List (List calcit.core/CirruNode)
-              []
-                foldl xs ({})
-                  fn (entries pair)
-                    when-not
-                      = 2 $ .len pair
-                      raise $ str "|Invalid length" (.len pair) |of $ to-lispy-string pair
-                    let[] (key-node value-node)
-                      decode-map-as pair $ Tuple calcit.core/CirruNode calcit.core/CirruNode
-                      let[] (key _) (call-expression key-node scope stdout)
-                        let[] (value _) (call-expression value-node scope stdout) (assoc entries key value)
-                , scope
+          :code $ quote $ defn call-hashmap (xs scope stdout)
+            []
+              Value :map $ foldl xs ({})
+                fn (entries item)
+                  match item
+                    (List pair)
+                      do
+                        when-not
+                          = 2 $ .len pair
+                          raise $ str "|Invalid length" (.len pair) |of $ to-lispy-string pair
+                        let
+                            key-node $ .unwrap $ get pair 0
+                            value-node $ .unwrap $ get pair 1
+                          let[] (key _) (call-expression key-node scope stdout)
+                            let[] (value _) (call-expression value-node scope stdout) (assoc entries key value)
+                    (String _) (raise "|Invalid entry for 置")
+              , scope
           :examples $ []
           :schema $ quote $ Fn (List CirruNode) EvalScope
             Fn String $ -> Unit
-            -> $ Tuple (Map Dynamic Dynamic) EvalScope
+            -> $ Tuple Value EvalScope
+            :features :js-ffi
         'call-host $ %{} 'CodeEntry (:doc |)
-          :code $ quote $ defn call-host (raw-head body scope stdout)
-            let
-                head $ decode-map-as raw-head 'String
-              let[] (params new-scope) (extract-params body scope stdout)
-                let
-                    method $ slice head 4
-                    f $ match method
-                      "|九章->js" $ Some calcit.js/to-js-data
-                      "|js->九章" $ Some calcit.js/to-cirru-edn
-                      _ None
-                  match f
-                    (:some f)
-                      let
-                          value $ f & params
-                        [] value new-scope
-                    (:none)
-                      raise $ str "|不知其术: " head "| " $ to-lispy-string nil
+          :code $ quote $ defn call-host (head body scope stdout)
+            let[] (params new-scope) (extract-params body scope stdout)
+              let
+                  method $ slice head 4
+                match method
+                  "|九章->js" $ []
+                    js->value $ value->js $ .unwrap (first params)
+                    , new-scope
+                  "|js->九章" $ []
+                    js->value $ unsafe-coerce
+                      calcit.js/to-cirru-edn $ value->js $ .unwrap (first params)
+                      JsNullish JsObject
+                    , new-scope
+                  _ $ raise $ str "|不知其术: " head "| nil"
           :examples $ []
           :schema $ quote $ Fn String (List CirruNode) EvalScope
             Fn String $ -> Unit
-            -> $ Tuple Dynamic EvalScope
+            -> $ Tuple Value EvalScope
             :features :js-ffi
         'call-if $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn call-if (body scope stdout)
@@ -755,112 +717,102 @@
               let[] (value _) evaluated $ if (legacy-truthy? value) (call-expression then-part scope stdout)
                 match else-part
                   (:some value) (call-expression value scope stdout)
-                  (:none) ([] nil scope)
+                  (:none)
+                    [] (Value :empty) scope
           :examples $ []
           :schema $ quote $ Fn (List CirruNode) EvalScope
             Fn String $ -> Unit
-            -> $ Tuple Dynamic EvalScope
+            -> $ Tuple Value EvalScope
+            :features :js-ffi
         'call-larger $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn call-larger (xs scope stdout)
             assert "|\"多于\"需二参数" $ = 2 $ .len xs
             let[] (params new-scope) (extract-params xs scope stdout)
               []
-                >
-                  decode-map-as
-                      get params 0
-                      , .unwrap
-                    , 'Number
-                  decode-map-as
-                      get params 1
-                      , .unwrap
-                    , 'Number
+                Value :bool $ >
+                  expect-num $ .unwrap $ get params 0
+                  expect-num $ .unwrap $ get params 1
                 , new-scope
           :examples $ []
           :schema $ quote $ Fn (List CirruNode) EvalScope
             Fn String $ -> Unit
-            -> $ Tuple Bool EvalScope
+            -> $ Tuple Value EvalScope
+            :features :js-ffi
         'call-littler $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn call-littler (xs scope stdout)
             assert "|\"少于\"需二参数" $ = 2 $ .len xs
             let[] (params new-scope) (extract-params xs scope stdout)
               []
-                <
-                  decode-map-as
-                      get params 0
-                      , .unwrap
-                    , 'Number
-                  decode-map-as
-                      get params 1
-                      , .unwrap
-                    , 'Number
+                Value :bool $ <
+                  expect-num $ .unwrap $ get params 0
+                  expect-num $ .unwrap $ get params 1
                 , new-scope
           :examples $ []
           :schema $ quote $ Fn (List CirruNode) EvalScope
             Fn String $ -> Unit
-            -> $ Tuple Bool EvalScope
+            -> $ Tuple Value EvalScope
+            :features :js-ffi
         'call-map $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn call-map (xs scope stdout)
             assert "|\"各\"需二参数" $ = 2 $ .len xs
             let[] (params new-scope) (extract-params xs scope stdout)
               let
-                  items $
-                    nth params 0
-                    , .unwrap
-                  f $
-                    nth params 1
-                    , .unwrap
-                if (fn? f)
-                  let
-                      callback $ fn (x)
-                        hint-fn $ Fn Dynamic (-> Dynamic) (:features :js-ffi)
-                        (first (decode-map-as (f x) (List Dynamic)))
-                          , .unwrap
+                  items $ .unwrap $ nth params 0
+                  f-val $ .unwrap $ nth params 1
+                match f-val
+                  (:closure _name _params _body _scope)
                     []
-                      cond
-                          list? items
-                          map items callback
-                        (set? items) (map items callback)
-                        (map? items)
-                          map items $ fn (pair)
-                            hint-fn $ Fn (Tuple Dynamic Dynamic)
-                              -> $ Tuple Dynamic Dynamic
-                            decode-map-as (callback pair) (Tuple Dynamic Dynamic)
-                        true $ raise "|Expected a list, set or map"
+                      match items
+                        (:list list-items)
+                          Value :list $ map list-items $ fn (x)
+                            let[] (v _)
+                              apply-closure f-val ([] x) stdout
+                              , v
+                        (:map map-items)
+                          Value :map $ foldl (&map:to-list map-items) ({})
+                            fn (acc pair)
+                              let[] (k v) pair $ let[] (res _)
+                                apply-closure f-val
+                                  [] $ Value :list $ [] k v
+                                  , stdout
+                                match res
+                                  (:list res-pair)
+                                    assoc acc
+                                      .unwrap $ get res-pair 0
+                                      .unwrap $ get res-pair 1
+                                  _ $ raise "|Expected a pair from map callback"
+                        _ $ raise "|Expected a list or map"
                       , new-scope
-                  raise "|Expected an interpreter function"
+                  _ $ raise "|Expected an interpreter function"
           :examples $ []
           :schema $ quote $ Fn (List CirruNode) EvalScope
             Fn String $ -> Unit
-            -> $ Tuple Dynamic EvalScope
+            -> $ Tuple Value EvalScope
             :features :js-ffi
-            :open :reflect
         'call-method $ %{} 'CodeEntry (:doc |)
-          :code $ quote $ defn call-method (raw-head body scope stdout)
-            let
-                head $ decode-map-as raw-head 'String
-              ; js/console.log head body
-              let[] (raw-ret params) (extract-params body scope stdout)
-                let
-                    ret $ decode-map-as raw-ret $ List Dynamic
-                    obj $
-                      get ret 0
-                      , .unwrap
-                    method $ calcit.js/aget obj $ slice head 1
-                    args $ slice ret 1
-                  ; js/console.log obj $ .-call method
-                  []
-                    .?!apply method obj $ calcit.js/to-js-data args
-                    , scope
+          :code $ quote $ defn call-method (head body scope stdout)
+            let[] (ret _next-scope) (extract-params body scope stdout)
+              let
+                  obj $ value->js $ .unwrap (get ret 0)
+                if (js-present? obj)
+                  let
+                      target $ unsafe-coerce obj JsObject
+                      method $ calcit.js/aget target $ slice head 1
+                      args $ calcit.js/to-js-data $ map (slice ret 1) value->js
+                    []
+                      js->value $ .?!apply method target args
+                      , scope
+                  raise $ str "|Method receiver is nullish: " head
           :examples $ []
           :schema $ quote $ Fn String (List CirruNode) EvalScope
             Fn String $ -> Unit
-            -> $ Tuple Dynamic EvalScope
+            -> $ Tuple Value EvalScope
             :features :js-ffi
         'call-minus $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn call-minus (body scope stdout)
             cond
                 empty? body
-                [] 0 scope
+                [] (Value :num 0) scope
               (= 1 (.len body))
                 let[] (ret new-scope)
                   call-expression
@@ -868,62 +820,60 @@
                       , .unwrap
                     , scope stdout
                   []
-                    - 0 $ decode-map-as ret 'Number
+                    Value :num $ - 0 $ expect-num ret
                     , new-scope
               true $ let[] (raw-params new-scope) (extract-params body scope stdout)
                 let
-                    params $ decode-map-as raw-params $ List Number
-                  let
-                      x0 $
-                        first params
-                        , .unwrap
-                      delta $ let
-                          operands $ rest params
-                        if (empty? operands) 0 $ .foldl (rest operands)
-                          (first operands) .unwrap
-                          , &+
-                    [] (- x0 delta) new-scope
+                    params $ map raw-params expect-num
+                    x0 $ .unwrap $ first params
+                    operands $ rest params
+                    delta $ if (empty? operands) 0 $ .foldl (rest operands)
+                      (first operands) .unwrap
+                      , &+
+                  []
+                    Value :num $ - x0 delta
+                    , new-scope
           :examples $ []
           :schema $ quote $ Fn (List CirruNode) EvalScope
             Fn String $ -> Unit
-            -> $ Tuple Number EvalScope
+            -> $ Tuple Value EvalScope
+            :features :js-ffi
         'call-multiply $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn call-multiply (xs scope stdout)
             let[] (raw-params new-scope) (extract-params xs scope stdout)
               let
-                  params $ decode-map-as raw-params $ List Number
+                  operands $ map raw-params expect-num
                 []
-                  let
-                      operands params
-                    if (empty? operands) 1 $ .foldl (rest operands)
-                      (first operands) .unwrap
-                      , &*
+                  Value :num $ if (empty? operands) 1 $ .foldl (rest operands)
+                    (first operands) .unwrap
+                    , &*
                   , new-scope
           :examples $ []
           :schema $ quote $ Fn (List CirruNode) EvalScope
             Fn String $ -> Unit
-            -> $ Tuple Number EvalScope
+            -> $ Tuple Value EvalScope
+            :features :js-ffi
         'call-native $ %{} 'CodeEntry (:doc |)
-          :code $ quote $ defn call-native (raw-head body scope stdout)
-            let
-                head $ decode-map-as raw-head 'String
-              let[] (params new-scope) (extract-params body scope stdout)
-                let
-                    method $ slice head 3
-                    f $ read-native-fn js/globalThis $ split method |.
-                  if (fn? f)
+          :code $ quote $ defn call-native (head body scope stdout)
+            let[] (params new-scope) (extract-params body scope stdout)
+              let
+                  method $ slice head 3
+                  f $ read-native-fn js/globalThis $ split method |.
+                match
+                  js-value:as-callable $ js-value:from f
+                  (:some _callable)
                     let
-                        args $ calcit.js/new js/Array
-                      &doseq (x params)
-                        .!push (js-cast args 'ArrayHost) x
-                      [] (.!apply f nil args) new-scope
+                        args $ calcit.js/to-js-data $ map params value->js
+                      []
+                        js->value $ .?!apply f js/undefined args
+                        , new-scope
+                  (:none)
                     raise $ str "|不知其术: " head "| " $ to-lispy-string f
           :examples $ []
           :schema $ quote $ Fn String (List CirruNode) EvalScope
             Fn String $ -> Unit
-            -> $ Tuple Dynamic EvalScope
+            -> $ Tuple Value EvalScope
             :features :js-ffi
-            :open :reflect
         'call-native-hashmap $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn call-native-hashmap (body scope stdout)
             if
@@ -932,99 +882,128 @@
                 flat-map-structure? body
               []
                 let[] (params new-scope) (extract-params body scope stdout)
-                  pairs-map $ chunks
-                    decode-map-as params $ List Dynamic
-                    , 2
+                  Value :map $ foldl (chunks params 2) ({})
+                    fn (acc pair)
+                      assoc acc
+                        .unwrap $ first pair
+                        .unwrap $ last pair
                 , scope
               raise "|unknown structure for &置"
           :examples $ []
           :schema $ quote $ Fn (List CirruNode) EvalScope
             Fn String $ -> Unit
-            -> $ Tuple (Map Dynamic Dynamic) EvalScope
+            -> $ Tuple Value EvalScope
             :features :js-ffi
         'call-negate $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn call-negate (x scope stdout)
             let[] (v new-scope) (call-expression x scope stdout)
               []
-                negate $ decode-map-as v 'Number
+                Value :num $ negate $ expect-num v
                 , new-scope
           :examples $ []
           :schema $ quote $ Fn CirruNode EvalScope
             Fn String $ -> Unit
-            -> $ Tuple Number EvalScope
+            -> $ Tuple Value EvalScope
+            :features :js-ffi
         'call-new $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn call-new (x scope stdout)
             let[] (v new-scope) (call-expression x scope stdout)
-              [] (calcit.js/new v) new-scope
+              []
+                Value :host $ calcit.js/new $ value->js v
+                , new-scope
           :examples $ []
           :schema $ quote $ Fn CirruNode EvalScope
             Fn String $ -> Unit
-            -> $ Tuple JsObject EvalScope
+            -> $ Tuple Value EvalScope
             :features :js-ffi
         'call-not $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn call-not (x scope stdout)
             let[] (v new-scope) (call-expression x scope stdout)
               []
-                not $ legacy-truthy? v
+                Value :bool $ not $ legacy-truthy? v
                 , new-scope
           :examples $ []
           :schema $ quote $ Fn CirruNode EvalScope
             Fn String $ -> Unit
-            -> $ Tuple Bool EvalScope
+            -> $ Tuple Value EvalScope
+            :features :js-ffi
         'call-println $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn call-println (xs scope stdout)
             let[] (acc scope) (extract-params xs scope stdout)
               stdout $ join-string (map acc format-value) "| "
-              [] nil scope
+              [] (Value :empty) scope
           :examples $ []
           :schema $ quote $ Fn (List CirruNode) EvalScope
             Fn String $ -> Unit
-            -> $ Tuple Nil EvalScope
+            -> $ Tuple Value EvalScope
+            :features :js-ffi
         'call-require $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn call-require (xs scope stdout)
             assert "|\"引\"需一参数" $ = 1 $ .len xs
             []
-              .?!require js/globalThis $
+              js->value $ .?!require js/globalThis $
                 first xs
                 , .unwrap
               , scope
           :examples $ []
           :schema $ quote $ Fn (List CirruNode) EvalScope
             Fn String $ -> Unit
-            -> $ Tuple Dynamic EvalScope
+            -> $ Tuple Value EvalScope
             :features :js-ffi
         'call-self-multiply $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn call-self-multiply (x scope stdout)
             let[] (v new-scope) (call-expression x scope stdout)
               []
                 let
-                    number $ decode-map-as v 'Number
-                  * number number
+                    number $ expect-num v
+                  Value :num $ * number number
                 , new-scope
           :examples $ []
           :schema $ quote $ Fn CirruNode EvalScope
             Fn String $ -> Unit
-            -> $ Tuple Number EvalScope
+            -> $ Tuple Value EvalScope
+            :features :js-ffi
         'call-vector $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn call-vector (xs scope stdout)
-            let[] (values next-scope) (extract-params xs scope stdout) ([] values next-scope)
+            let[] (values next-scope) (extract-params xs scope stdout)
+              [] (Value :list values) next-scope
           :examples $ []
           :schema $ quote $ Fn (List CirruNode) EvalScope
             Fn String $ -> Unit
-            -> $ Tuple (List Dynamic) EvalScope
+            -> $ Tuple Value EvalScope
+            :features :js-ffi
         'create-regexp $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn create-regexp (pattern)
             js-cast (calcit.js/new js/RegExp pattern) 'app.program/RegexHost
           :examples $ []
           :schema $ quote $ Fn String (-> RegexHost) (:features :js-ffi)
+        'eval-body $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defn eval-body (ret s xs stdout)
+            if (empty? xs) ([] ret s)
+              let[] (v s2)
+                call-expression
+                    first xs
+                    , .unwrap
+                  , s stdout
+                recur v s2 (rest xs) stdout
+          :examples $ []
+          :schema $ quote $ Fn Value EvalScope (List CirruNode)
+            Fn String $ -> Unit
+            -> $ Tuple Value EvalScope
+            :features :js-ffi
+        'expect-num $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defn expect-num (v)
+            match v
+              (:num n) n
+              _ $ raise $ str "|Expected number, got: " (format-value v)
+          :examples $ []
+          :schema $ quote $ Fn Value (-> Number) (:features :js-ffi)
         'extract-params $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn extract-params (xs scope stdout)
             let
                 values $ loop
                     acc $ []
                     params xs
-                  hint-fn $ Fn (List Dynamic) (List CirruNode)
-                    -> $ List Dynamic
                   if (empty? params) acc $ let[] (ret _)
                     call-expression
                       .unwrap $ first params
@@ -1034,7 +1013,7 @@
           :examples $ []
           :schema $ quote $ Fn (List CirruNode) EvalScope
             Fn String $ -> Unit
-            -> $ Tuple (List Dynamic) EvalScope
+            -> $ Tuple (List Value) EvalScope
             :features :js-ffi
         'flat-map-structure? $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn flat-map-structure? (xs)
@@ -1058,62 +1037,74 @@
           :schema $ quote $ Fn (List CirruNode) (-> Bool)
         'format-value $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn format-value (x)
-            cond
-                number? x
-                .encode-s (js-cast nzh 'NzhHost) x
-              (string? x) (to-lispy-string x)
-              (map? x)
+            match x
+              (:num n)
+                .encode-s (js-cast nzh 'NzhHost) n
+              (:str s) (to-lispy-string s)
+              (:map m)
                 str "|(置 "
-                  -> x &map:to-list
+                  -> m &map:to-list
                     map $ fn (pair)
-                      str "|("
-                        format-value $
-                          first pair
-                          , .unwrap
-                        , "| "
-                          format-value $
-                            last pair
-                            , .unwrap
-                          , "|)"
+                      let[] (k v) pair $ str "|(" (format-value k) "| " (format-value v) "|)"
                     join-string "| "
                   , "|)"
-              (list? x)
+              (:list xs)
                 str "|(列 "
-                  join-string (map x format-value) "| "
+                  join-string (map xs format-value) "| "
                   , "|)"
-              (fn? x)
-                str "|(术 " (to-lispy-string x) "|)"
-              (&= x true) "|实"
-              (&= x false) "|虚"
-              (nil? x) "|空"
-              (tag? x) (to-string x)
-              (symbol? x) (to-string x)
-              true $ to-lispy-string x
+              (:closure f-name _params _body _scope)
+                str "|(术 "
+                  match f-name
+                    (:some n) n
+                    (:none) "|匿名"
+                  , "|)"
+              (:bool b) (if b "|实" "|虚")
+              (:empty) "|空"
+              (:tag t) (to-string t)
+              (:sym s) (to-string s)
+              (:host h) (to-lispy-string h)
           :examples $ []
-          :schema $ quote $ Fn Value (-> String) (:generics Value) (:features :js-ffi) (:open :reflect)
+          :schema $ quote $ Fn Value (-> String) (:features :js-ffi)
+        'js->value $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defn js->value (x)
+            if (js-nullish? x) (Value :empty)
+              let
+                  v $ js-value:from x
+                match (js-value:as-bool v)
+                  (:some b) (Value :bool b)
+                  (:none)
+                    match (js-value:as-number v)
+                      (:some n) (Value :num n)
+                      (:none)
+                        match (js-value:as-string v)
+                          (:some s) (Value :str s)
+                          (:none) (Value :host x)
+          :examples $ []
+          :schema $ quote $ Fn (JsNullish JsObject) (-> Value) (:features :js-ffi)
         'legacy-truthy? $ %{} 'CodeEntry
           :doc "|Legacy conditions treat nil, Unit and false as false; all other values remain true."
           :code $ quote $ defn legacy-truthy? (value)
-            if (bool? value) value $ not $ or (nil? value)
-              = (type-of value) :unit
+            match value
+              (:empty) false
+              (:bool b) b
+              _ true
           :examples $ []
-          :schema $ quote $ Fn T (-> Bool) (:generics T) (:open :reflect)
+          :schema $ quote $ Fn Value (-> Bool)
           :tests $ [] $ %{} 'TestEntry (:name |legacy-values)
             :code $ quote $ do
-              assert= false $ legacy-truthy? nil
-              assert= false $ legacy-truthy? &unit
-              assert= false $ legacy-truthy? false
-              assert= true $ legacy-truthy? true
-              assert= true $ legacy-truthy? 0
-              assert= true $ legacy-truthy? |
+              assert= false $ legacy-truthy? $ Value :empty
+              assert= false $ legacy-truthy? $ Value :bool false
+              assert= true $ legacy-truthy? $ Value :bool true
+              assert= true $ legacy-truthy? $ Value :num 0
+              assert= true $ legacy-truthy? $ Value :str |
             :tags $ #{} :unit
         'number-pattern $ %{} 'CodeEntry (:doc |)
           :code $ quote $ def number-pattern (create-regexp "|[一二两三四五六七八九零十百千万亿负点]+")
           :examples $ []
           :schema $ quote RegexHost
         'read-native-fn $ %{} 'CodeEntry (:doc |)
-          :code $ quote $ defn read-native-fn (o xs) (; println "|取" xs)
-            if (empty? xs) o $ if (nil? o)
+          :code $ quote $ defn read-native-fn (o xs)
+            if (empty? xs) o $ if (js-nullish? o)
               raise $ str "|Failed to load native function:" o xs
               let
                   o' $ calcit.js/aget o $
@@ -1121,10 +1112,11 @@
                     , .unwrap
                 recur o' $ rest xs
           :examples $ []
-          :schema $ quote $ Fn Dynamic (List String) (-> Dynamic) (:features :js-ffi) (:open :reflect)
+          :schema $ quote $ Fn (JsNullish JsObject) (List String)
+            -> $ JsNullish JsObject
+            :features :js-ffi
         'require-operand $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn require-operand (operand)
-            hint-fn $ Fn (Option CirruNode) (-> CirruNode)
             match operand
               (:some value) value
               (:none) (raise "|未知几何也 nil")
@@ -1137,20 +1129,27 @@
                     first token
                     , .unwrap-or |
                   , ||
-                [] (slice token 1) scope
+                []
+                  Value :str $ slice token 1
+                  , scope
               (= ((first token) .unwrap-or |) |:)
-                [] (slice token 1) scope
+                []
+                  Value :str $ slice token 1
+                  , scope
               (starts-with? token |js/)
                 []
-                  read-native-fn js/globalThis $ split (slice token 3) |.
+                  js->value $ read-native-fn js/globalThis $ split (slice token 3) |.
                   , scope
-              (= token "|实") ([] true scope)
-              (= token "|虚") ([] false scope)
-              (= token "|空") ([] nil scope)
+              (= token "|实")
+                [] (Value :bool true) scope
+              (= token "|虚")
+                [] (Value :bool false) scope
+              (= token "|空")
+                [] (Value :empty) scope
               (.test number-pattern token)
                 let
                     value $ .decode-s (js-cast nzh 'NzhHost) (&str:replace token "|两" "|二")
-                  [] value scope
+                  [] (Value :num value) scope
               (contains? (:bindings scope) token)
                 []
                   .unwrap $ get (:bindings scope) token
@@ -1159,35 +1158,58 @@
           :examples $ []
           :schema $ quote $ Fn String EvalScope
             Fn String $ -> Unit
-            -> $ Tuple Dynamic EvalScope
+            -> $ Tuple Value EvalScope
             :features :js-ffi
         'run-program $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn run-program (source)
             let
                 instructions $ parse-cirru-list source
-                stdout $ fn (& args)
-                  hint-fn $ Fn & String $ -> Unit
-                  reset! *stdout-logs $ str @*stdout-logs &newline $ join-string args "| "
+                stdout $ fn (line)
+                  reset! *stdout-logs $ str @*stdout-logs &newline line
                   , &unit
               reset! *stdout-logs |
-              if (empty? instructions) ([] nil |)
-                loop
-                    ret nil
-                    scope $ EvalScope :bindings $ {}
-                    xs instructions
-                  hint-fn $ Fn Dynamic EvalScope (List CirruNode)
-                    -> $ Tuple Dynamic String
-                  if (empty? xs) ([] ret @*stdout-logs)
-                    let[] (r next-scope)
-                      call-expression
-                          first xs
-                          , .unwrap
-                        , scope stdout
-                      recur r next-scope $ rest xs
+              if (empty? instructions)
+                [] (Value :empty) |
+                let[] (ret _)
+                  eval-body (Value :empty)
+                    EvalScope :bindings $ {}
+                    , instructions stdout
+                  [] ret @*stdout-logs
           :examples $ []
           :schema $ quote $ Fn String
-            -> $ Tuple Dynamic String
+            -> $ Tuple Value String
             :features :js-ffi :state
+        'value->js $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defn value->js (v)
+            match v
+              (:empty) js/undefined
+              (:bool b)
+                unsafe-coerce (calcit.js/to-js-data b) (JsNullish JsObject)
+              (:num n)
+                unsafe-coerce (calcit.js/to-js-data n) (JsNullish JsObject)
+              (:str s)
+                unsafe-coerce (calcit.js/to-js-data s) (JsNullish JsObject)
+              (:tag t)
+                unsafe-coerce (calcit.js/to-js-data t) (JsNullish JsObject)
+              (:sym s)
+                unsafe-coerce (calcit.js/to-js-data s) (JsNullish JsObject)
+              (:list xs)
+                unsafe-coerce
+                  calcit.js/to-js-data $ map xs value->js
+                  JsNullish JsObject
+              (:map m)
+                let
+                    obj $ calcit.js/new js/Object
+                  &doseq
+                    pair $ &map:to-list m
+                    let[] (k val) pair $ calcit.js/aset obj (value->js k) (value->js val)
+                  , obj
+              (:closure _name _params _body _scope) js/undefined
+              (:host h) h
+          :examples $ []
+          :schema $ quote $ Fn Value
+            -> $ JsNullish JsObject
+            :features :js-ffi
       :ns $ %{} 'NsEntry (:doc |)
         :code $ quote $ ns app.program
           :require $ |nzh/cn :default nzh
@@ -1200,7 +1222,7 @@
           :schema $ quote EnumDef
         'Store $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defstruct Store
-            :states $ Map Dynamic Dynamic
+            :states $ Map respo.schema/CoordKey respo.schema/StateValue
           :examples $ []
           :schema $ quote StructDef
         'store $ %{} 'CodeEntry (:doc |)
@@ -1244,12 +1266,12 @@
         'test-data $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn test-data () (println "|Testing 聚物于列于置")
             is $ = (load-log |data.log) (eval-out |data.cirru)
-            is $ = || $ format-value |
-            is $ = "|\"| \"" $ format-value "| "
-            is $ = ||, $ format-value |,
-            is $ = "|\"|文, 文\"" $ format-value "|文, 文"
-            is $ = |demo $ format-value :demo
-            is $ = |demo $ format-value 'demo
+            is $ = || $ format-value (Value :str |)
+            is $ = "|\"| \"" $ format-value (Value :str "| ")
+            is $ = ||, $ format-value (Value :str |,)
+            is $ = "|\"|文, 文\"" $ format-value (Value :str "|文, 文")
+            is $ = |demo $ format-value (Value :tag :demo)
+            is $ = |demo $ format-value (Value :sym 'demo)
             is $ = true $ .test chinese-pattern "|甲乙"
             is $ = false $ .test chinese-pattern "|甲\n"
             is $ = false $ .test chinese-pattern "|甲乙A"
@@ -1296,7 +1318,7 @@
             calcit.test :refer $ is
             |fs :as fs
             |path :as path
-            app.program :refer $ run-program format-value
+            app.program :refer $ run-program format-value Value
             app.counting :refer $ chinese-pattern
     'app.updater $ %{} 'FileEntry
       :defs $ {} $ 'updater
@@ -1304,11 +1326,9 @@
           :code $ quote $ defn updater (store op _op-id _op-time)
             match op $
               :states cursor data
-              struct-with store $ :states $ decode-map-as
-                update-state-tree (:states store) cursor data
-                Map Dynamic Dynamic
+              struct-with store $ :states $ update-state-map (:states store) cursor data
           :examples $ []
           :schema $ quote $ Fn app.schema/Store app.schema/Op String Number (-> app.schema/Store)
       :ns $ %{} 'NsEntry (:doc |)
         :code $ quote $ ns app.updater
-          :require $ respo.cursor :refer $ update-state-tree
+          :require $ respo.cursor :refer $ update-state-map
