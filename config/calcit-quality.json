@@ -1,14 +1,4 @@
 {
-  "weak": {
-    "app.program/call-host": {
-      "unsafe-coerce/explicit-unsafe": 1
-    },
-    "app.program/call-method": {
-      "unsafe-coerce/explicit-unsafe": 1
-    },
-    "app.program/value->js": {
-      "unsafe-coerce/explicit-unsafe": 6
-    }
-  },
+  "weak": {},
   "coverage": {}
 }
