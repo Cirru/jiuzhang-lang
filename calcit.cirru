@@ -93,7 +93,7 @@
         'comp-md-safe $ %{} 'CodeEntry
           :code $ quote $ defn comp-md-safe (text)
             comp-md text $ {}
-          :schema $ quote $ Fn String (-> respo.schema/Component) (:features :state)
+          :schema $ quote $ Fn String (-> respo.schema/Component) (:features :io :state)
         'comp-runner $ %{} 'CodeEntry
           :code $ quote $ defcomp comp-runner (states title code0)
             let
